@@ -1,0 +1,33 @@
+# Generated readiness reports
+AIOps_Lab_Readiness_Report_*.md
+
+# PowerShell / build transcripts
+*.log
+PowerShell_transcript.*.txt
+
+# Python (in case labs are committed alongside)
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+.uv/
+
+# Editor / IDE
+.vscode/
+.idea/
+*.swp
+*~
+
+# OS cruft
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+.DS_Store
+
+# Secrets / local config
+*.env
+.env
+.env.*
+*.secret
