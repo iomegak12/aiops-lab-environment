@@ -11,7 +11,13 @@
 
     Components checked:
       winget, Visual Studio Code (+ extensions), Git, Python 3.12, pip, uv,
-      Azure CLI, Docker Desktop, Postman, Microsoft Agent Framework + DevUI.
+      Azure CLI, Docker Desktop, Windows Terminal,
+      Microsoft Agent Framework (core + azure-ai + devui).
+      (REST API testing is provided by the REST Client VS Code extension.)
+
+      Agent Framework is installed as the granular packages — NOT the
+      `agent-framework` meta-package, whose core[all] extra is currently
+      unsolvable (it pins a non-existent azure-search-documents build).
 
 .NOTES
     MUST be run from an ELEVATED (Administrator) PowerShell 7+ terminal.
@@ -163,8 +169,30 @@ function Write-Pipeline {
     Write-Host '[ Agent Framework ]' -ForegroundColor $C.Brand2
     Write-Host '            │                          │                      │' -ForegroundColor $C.Dim
     Write-Host '            ▼                          ▼                      ▼' -ForegroundColor $C.Dim
-    Write-Host '   [ Git / DevUI ]         [ Azure CLI ─► Azure ]     [ Docker / Postman ]' -ForegroundColor $C.Accent
+    Write-Host '   [ Git / DevUI ]         [ Azure CLI ─► Azure ]     [ Docker / REST Client ]' -ForegroundColor $C.Accent
     Write-Host '  ─────────────────────────────────────────────────────────────' -ForegroundColor $C.Dim
+}
+
+# ---------------------------------------------------------------------------
+# Execution policy: make sure THIS process is allowed to run the script. We
+# only ever relax the *Process* scope (in-memory, this window only) — never the
+# user or machine policy — so nothing is changed permanently on the workstation.
+# ---------------------------------------------------------------------------
+function Initialize-ExecutionPolicy {
+    $effective = Get-ExecutionPolicy
+    if ($effective -in @('Restricted', 'AllSigned')) {
+        try {
+            Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force -ErrorAction Stop
+            Write-Host "  ✓ Execution policy relaxed to 'Bypass' for this process (was '$effective')." -ForegroundColor $C.OK
+        } catch {
+            Write-Host "  ⚠ Execution policy is '$effective' and could not be relaxed for this process." -ForegroundColor $C.Warn
+            Write-Host '    If the script will not start, launch it explicitly with:' -ForegroundColor $C.Warn
+            Write-Host '      pwsh -ExecutionPolicy Bypass -File .\scripts\Validate-AIOps-Environment.ps1' -ForegroundColor $C.Warn
+            Write-Host '    or use the bundled launcher:  run.cmd' -ForegroundColor $C.Warn
+        }
+    } else {
+        Write-Host "  ✓ Execution policy OK for this process ('$effective')." -ForegroundColor $C.OK
+    }
 }
 
 # ---------------------------------------------------------------------------
@@ -265,6 +293,9 @@ function Test-ExtBuiltin {
 Clear-Host
 Write-Banner
 
+# --- Ensure THIS process can execute scripts (relaxes Process scope only) ---
+Initialize-ExecutionPolicy
+
 # --- Hard gate: Administrator required -------------------------------------
 $principal = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
 $isAdmin   = $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
@@ -277,9 +308,9 @@ if (-not $isAdmin) {
     Write-Host '  ║  This script installs system-wide software (Docker Desktop,   ║' -ForegroundColor $C.Warn
     Write-Host '  ║  Python, Azure CLI, ...) and MUST run as Administrator.        ║' -ForegroundColor $C.Warn
     Write-Host '  ║                                                                ║' -ForegroundColor $C.Warn
-    Write-Host '  ║  ▶ Close this window.                                          ║' -ForegroundColor $C.Head
-    Write-Host '  ║  ▶ Right-click "PowerShell 7 (pwsh)" → Run as administrator.   ║' -ForegroundColor $C.Head
-    Write-Host '  ║  ▶ Re-run:  .\Validate-AIOpsLabEnvironment.ps1                 ║' -ForegroundColor $C.Head
+    Write-Host '  ║  ▶ Easiest: right-click  run.cmd  → Run as administrator.      ║' -ForegroundColor $C.Head
+    Write-Host '  ║  ▶ Or: right-click "PowerShell 7 (pwsh)" → Run as admin, then  ║' -ForegroundColor $C.Head
+    Write-Host '  ║       re-run:  .\scripts\Validate-AIOps-Environment.ps1       ║' -ForegroundColor $C.Head
     Write-Host '  ╚══════════════════════════════════════════════════════════════╝' -ForegroundColor $C.Bad
     Write-Host ''
     Write-Host '  Exiting — not running as Administrator.' -ForegroundColor $C.Bad
@@ -411,24 +442,34 @@ $checks = @(
             }
         }
     }},
-    @{ Name = 'Postman'; Probe = {
-        $pmPath = Join-Path $env:LOCALAPPDATA 'Postman\Postman.exe'
-        $pmListed = (& winget list --id Postman.Postman -e 2>$null) -match 'Postman'
-        if ((Test-Path $pmPath) -or $pmListed) {
-            @{ Status='OK'; Note='installed'; InstallMethod='winget'; InstallArg='Postman.Postman' }
+    @{ Name = 'Windows Terminal'; Probe = {
+        if (Test-Cmd 'wt') {
+            @{ Status='OK'; Note='installed'; InstallMethod='winget'; InstallArg='Microsoft.IntelligentTerminal' }
         } else {
-            @{ Status='MISSING'; Note='REST API testing'; InstallMethod='winget'; InstallArg='Postman.Postman' }
+            $wtListed = (& winget list --id Microsoft.IntelligentTerminal -e 2>$null) -match 'Terminal'
+            if ($wtListed) {
+                @{ Status='WARN'; Note='Installed; launcher not on PATH (restart?)'; InstallMethod='winget'; InstallArg='Microsoft.IntelligentTerminal' }
+            } else {
+                @{ Status='MISSING'; Note='Recommended terminal for the labs'; InstallMethod='winget'; InstallArg='Microsoft.IntelligentTerminal' }
+            }
         }
     }},
-    @{ Name = 'Agent Framework + DevUI'; Probe = {
-        $afVer    = Get-PipPackageVersion 'agent-framework'
+    @{ Name = 'Agent Framework + Azure AI'; Probe = {
+        # NOTE: we deliberately install the granular packages (core + azure-ai +
+        # devui), NOT the `agent-framework` meta. The meta pulls core[all], whose
+        # agent-framework-azure-ai-search dependency currently requires a
+        # non-existent azure-search-documents build, making it unsolvable.
+        $pkgList  = 'agent-framework-core agent-framework-azure-ai agent-framework-devui'
+        $coreVer  = Get-PipPackageVersion 'agent-framework-core'
+        $azVer    = Get-PipPackageVersion 'agent-framework-azure-ai'
         $devuiVer = Get-PipPackageVersion 'agent-framework-devui'
-        if ($afVer -and $devuiVer) {
-            @{ Status='OK'; Note="af v$afVer / devui v$devuiVer"; InstallMethod='uv'; InstallArg='agent-framework agent-framework-devui' }
-        } elseif ($afVer -or $devuiVer) {
-            @{ Status='WARN'; Note='Partial install — reinstall both'; InstallMethod='uv'; InstallArg='agent-framework agent-framework-devui' }
+        $present  = @($coreVer, $azVer, $devuiVer | Where-Object { $_ }).Count
+        if ($present -eq 3) {
+            @{ Status='OK'; Note="core v$coreVer / azure-ai v$azVer / devui v$devuiVer"; InstallMethod='uv'; InstallArg=$pkgList }
+        } elseif ($present -gt 0) {
+            @{ Status='WARN'; Note="Partial ($present/3) — reinstall all"; InstallMethod='uv'; InstallArg=$pkgList }
         } else {
-            @{ Status='MISSING'; Note='uv: agent-framework + DevUI'; InstallMethod='uv'; InstallArg='agent-framework agent-framework-devui' }
+            @{ Status='MISSING'; Note='uv: core + azure-ai + devui'; InstallMethod='uv'; InstallArg=$pkgList }
         }
     }}
 )
@@ -629,15 +670,16 @@ else {
                         }
                         $pkgs = $t.InstallArg -split ' '
                         if ($uvCmd) {
-                            Write-Host ('    using uv (' + $uvCmd + ') — installing into system Python') -ForegroundColor $C.Dim
-                            & $uvCmd pip install --system --python 3.12 $pkgs
-                            if ($LASTEXITCODE -ne 0) {
-                                # retry without pinning the interpreter
-                                & $uvCmd pip install --system $pkgs
-                            }
+                            # Install GLOBALLY into the single system Python 3.12 interpreter
+                            # only — not across every Python version on the machine.
+                            #   -q                 : quiet — suppress uv's verbose resolution log
+                            #   --prerelease=allow : Agent Framework connectors pin Azure SDK
+                            #                        pre-release builds, which uv skips by default
+                            Write-Host ('    using uv (' + $uvCmd + ') — installing globally into system Python 3.12') -ForegroundColor $C.Dim
+                            & $uvCmd pip install --system --python 3.12 -q --prerelease=allow $pkgs
                         } else {
                             Write-Host '    ⚠ uv not found on PATH — falling back to pip for this item.' -ForegroundColor $C.Warn
-                            & python -m pip install --upgrade $pkgs
+                            & python -m pip install --upgrade --pre $pkgs
                         }
                     }
                     'manual' {

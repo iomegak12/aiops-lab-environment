@@ -14,7 +14,7 @@ stay small and focused.
 
 1. Fork and clone the repository.
 2. Make sure you have **PowerShell 7+** (`pwsh`) on **Windows 11**.
-3. Edit `Validate-AIOps-Environment.ps1`.
+3. Edit `scripts/Validate-AIOps-Environment.ps1` (the launcher is `run.cmd` at the root).
 
 ## Development guidelines
 
@@ -43,10 +43,13 @@ Run both modes from an **elevated** PowerShell 7 terminal:
 
 ```powershell
 # Safe: validates and writes the report, installs nothing
-.\Validate-AIOps-Environment.ps1 -ReportOnly
+.\scripts\Validate-AIOps-Environment.ps1 -ReportOnly
 
 # Full run (will prompt before installing)
-.\Validate-AIOps-Environment.ps1
+.\scripts\Validate-AIOps-Environment.ps1
+
+# Or via the launcher (handles PS7 + execution policy + elevation):
+.\run.cmd -ReportOnly
 ```
 
 Verify that:

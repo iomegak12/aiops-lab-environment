@@ -38,8 +38,15 @@ A single self-contained PowerShell 7 script that scans a participant workstation
 | uv (fast package manager) | pip |
 | Azure CLI | winget — `Microsoft.AzureCLI` |
 | Docker Desktop | winget — `Docker.DockerDesktop` |
-| Postman | winget — `Postman.Postman` |
-| Microsoft Agent Framework + DevUI | uv — `agent-framework agent-framework-devui` |
+| Windows Terminal | winget — `Microsoft.IntelligentTerminal` |
+| Microsoft Agent Framework (core + Azure AI + DevUI) | uv — `agent-framework-core agent-framework-azure-ai agent-framework-devui` (global, system Python 3.12, `--prerelease=allow`) |
+
+> **Why not the `agent-framework` meta-package?** Its `core[all]` extra is currently
+> unsolvable — it transitively pins `azure-search-documents==11.7.0b2`, a build that was
+> never published. Installing it makes uv emit pages of "No solution found" output. The
+> script installs the granular packages instead, and runs uv with `-q` for quiet output.
+
+> REST API testing is provided by the **REST Client** VS Code extension (`humao.rest-client`), not a standalone app.
 
 ### VS Code extensions validated
 
@@ -54,22 +61,51 @@ A single self-contained PowerShell 7 script that scans a participant workstation
 - **Administrator** privileges — the script installs system-wide software and exits if not elevated.
 - Internet access to the Microsoft Store, `winget` sources, PyPI, and the VS Code marketplace.
 
+## Project layout
+
+```
+.
+├── run.cmd                                   ← run this (single entry point)
+└── scripts/
+    └── Validate-AIOps-Environment.ps1        ← the validator itself
+```
+
 ## Usage
 
-Open an **elevated** PowerShell 7 terminal (right-click *PowerShell 7 (pwsh)* → *Run as administrator*), then:
+### Easiest — `run.cmd` (Command Prompt, Terminal, or double-click)
+
+```bat
+run.cmd
+run.cmd -ReportOnly
+```
+
+`run.cmd` is the only entry point you need. It makes the validator runnable from a plain
+Command Prompt or Terminal tab: it selects PowerShell 7 (`pwsh`), bypasses the execution
+policy for that process only, and self-elevates to Administrator. Any arguments
+(e.g. `-ReportOnly`) are forwarded to the script. The readiness report is written to the
+project root.
+
+### Manual — from an elevated PowerShell 7 terminal
+
+Right-click *PowerShell 7 (pwsh)* → *Run as administrator*, then from the project root:
 
 ```powershell
 # Full validation + provisioning (prompts before installing)
-.\Validate-AIOps-Environment.ps1
+.\scripts\Validate-AIOps-Environment.ps1
 
 # Validate only — write the report, install nothing
-.\Validate-AIOps-Environment.ps1 -ReportOnly
+.\scripts\Validate-AIOps-Environment.ps1 -ReportOnly
 ```
 
-You may first need to allow the script to run in the current session:
+### Execution policy
+
+The script checks the effective execution policy at startup and, if it is `Restricted` or
+`AllSigned`, relaxes it to `Bypass` for the **current process only** — it never changes your
+user or machine policy. If you launch the `.ps1` directly and a restrictive policy blocks it
+from even starting, run it (or just use `run.cmd`) with an explicit bypass:
 
 ```powershell
-Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+pwsh -ExecutionPolicy Bypass -File .\scripts\Validate-AIOps-Environment.ps1
 ```
 
 ## Output

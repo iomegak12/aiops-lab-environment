@@ -7,11 +7,24 @@ Common issues running `Validate-AIOps-Environment.ps1` and how to resolve them.
 ## The script won't run
 
 ### "running scripts is disabled on this system"
-PowerShell's execution policy is blocking the script. Allow it for the current session only:
+PowerShell's execution policy is blocking the script. The simplest fix is to use the
+bundled launcher, which bypasses the policy for its own process:
+
+```bat
+run.cmd
+```
+
+Or allow scripts for the current session only and run the `.ps1` directly:
 
 ```powershell
 Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+.\scripts\Validate-AIOps-Environment.ps1
+# equivalently, in one shot:
+pwsh -ExecutionPolicy Bypass -File .\scripts\Validate-AIOps-Environment.ps1
 ```
+
+The script also relaxes the policy to `Bypass` for its own process at startup when it
+detects a `Restricted` / `AllSigned` policy — it never changes your user or machine policy.
 
 ### "The script 'Validate-AIOps-Environment.ps1' cannot be run because it contains a '#Requires' statement for PowerShell 7.0"
 You are running it under **Windows PowerShell 5.1**. Install and use **PowerShell 7+**:
@@ -56,14 +69,23 @@ A different Python version is first on PATH. Install 3.12 and ensure it (or the
 winget install --id Python.Python.3.12 -e
 ```
 
-### Agent Framework shows "⚠ Partial install — reinstall both"
-Only one of `agent-framework` / `agent-framework-devui` is present. Reinstall both:
+### Agent Framework shows "⚠ Partial (n/3) — reinstall all"
+Fewer than three of `agent-framework-core` / `agent-framework-azure-ai` /
+`agent-framework-devui` are present. Reinstall all three:
 
 ```powershell
-uv pip install --system agent-framework agent-framework-devui
-# or, if uv is unavailable:
-python -m pip install --upgrade agent-framework agent-framework-devui
+uv pip install --system -q --prerelease=allow `
+  agent-framework-core agent-framework-azure-ai agent-framework-devui
 ```
+
+### `uv` prints pages of "No solution found" when installing Agent Framework
+This happens if you install the **`agent-framework` meta-package** (or `core[all]`)
+directly. Its `[all]` extra transitively pins `azure-search-documents==11.7.0b2`, a
+build that was never published, so uv rejects every candidate and prints its full
+resolution proof. The script avoids this by installing the granular packages above —
+note there is **no plain `agent-framework`** in the command. If you must install it
+yourself, list only the connectors you need (e.g. `agent-framework-core`,
+`agent-framework-azure-ai`, `agent-framework-devui`) and skip `[all]`.
 
 ---
 

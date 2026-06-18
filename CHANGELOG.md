@@ -10,6 +10,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - Project documentation: `README.md`, `CONTRIBUTING.md`, `TROUBLESHOOTING.md`,
   `LICENSE`, `.gitignore`, and this changelog.
+- Windows Terminal component check (winget id `Microsoft.IntelligentTerminal`).
+- `Run-Validator.cmd` launcher: runs the script from Command Prompt / Terminal /
+  double-click by selecting PowerShell 7, bypassing the execution policy for the
+  process, and self-elevating; forwards arguments (e.g. `-ReportOnly`).
+- Startup execution-policy guard (`Initialize-ExecutionPolicy`) that relaxes the
+  policy to `Bypass` for the current **process only** when it is `Restricted` /
+  `AllSigned`, and prints clear guidance if it cannot.
+
+### Changed
+- Reorganized the repo: the validator now lives in `scripts/Validate-AIOps-Environment.ps1`
+  and the single entry point is `run.cmd` at the project root (renamed from
+  `Run-Validator.cmd`). `run.cmd` runs the elevated process from the project root so the
+  readiness report still lands there. Docs updated to the new paths.
+- Corrected the re-run filename shown in the elevation banner
+  (`Validate-AIOpsLabEnvironment.ps1` → `Validate-AIOps-Environment.ps1`) and
+  pointed users at `Run-Validator.cmd`.
+- REST API testing is now covered by the **REST Client** VS Code extension
+  (`humao.rest-client`, already validated) instead of a standalone app.
+- Agent Framework + DevUI (and other uv packages) now install **globally into the
+  single system Python 3.12 interpreter** only; removed the unpinned
+  `uv pip install --system` retry that could target other interpreters.
+- **Agent Framework install fixed and quietened.** The script now installs the
+  granular packages `agent-framework-core agent-framework-azure-ai
+  agent-framework-devui` instead of the `agent-framework` meta-package, whose
+  `core[all]` extra is unsolvable (it pins a non-existent
+  `azure-search-documents==11.7.0b2`) and made uv emit pages of "No solution
+  found" output. uv now runs with `-q` (quiet) and `--prerelease=allow` (the
+  Azure connectors depend on Azure SDK pre-releases). The detection probe checks
+  the three granular packages (core / azure-ai / devui).
+
+### Removed
+- Postman component check and its winget provisioning.
 
 ## [1.0.0] - 2026-06-13
 
